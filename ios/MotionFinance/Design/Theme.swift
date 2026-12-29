@@ -8,8 +8,10 @@ enum Theme {
     static let heroPanel = Color(red: 0.07, green: 0.024, blue: 0.18).opacity(0.42)
     static let heroIncome = Color(red: 0.55, green: 0.94, blue: 0.70)
 
-    /// Place à laisser sous les listes pour que le bouton d'ajout ne cache rien.
-    static let addButtonClearance: CGFloat = 84
+    /// Place à laisser sous les listes pour que la barre du bas ne cache rien.
+    static let bottomClearance = barHeight + barGap + 24
+    static let barHeight: CGFloat = 64
+    static let barGap: CGFloat = 6
 
     static let accent = adaptive(
         light: UIColor(red: 0.388, green: 0.212, blue: 0.847, alpha: 1),

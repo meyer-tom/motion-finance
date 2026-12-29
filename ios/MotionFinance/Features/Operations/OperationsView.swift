@@ -41,7 +41,8 @@ struct OperationsView: View {
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(16)
-        .contentMargins(.bottom, Theme.addButtonClearance, for: .scrollContent)
+        .contentMargins(.bottom, Theme.bottomClearance, for: .scrollContent)
+        .toolbar(.hidden, for: .tabBar)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .navigationTitle(categoryName ?? "Opérations")

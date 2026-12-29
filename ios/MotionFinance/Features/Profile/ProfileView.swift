@@ -38,10 +38,15 @@ struct ProfileView: View {
                     }
                 }
                 Section {
-                    Button("Se déconnecter", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                    Button(role: .destructive) {
                         confirmsSignOut = true
+                    } label: {
+                        Label {
+                            Text("Se déconnecter")
+                        } icon: {
+                            Image(systemName: "rectangle.portrait.and.arrow.right").foregroundStyle(.red)
+                        }
                     }
-                    .tint(.red)
                 }
             }
             .navigationTitle("Profil")

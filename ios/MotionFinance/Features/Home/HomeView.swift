@@ -53,7 +53,8 @@ struct HomeView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .contentMargins(.top, 20, for: .scrollContent)
-        .contentMargins(.bottom, Theme.addButtonClearance, for: .scrollContent)
+        .contentMargins(.bottom, Theme.bottomClearance, for: .scrollContent)
+        .toolbar(.hidden, for: .tabBar)
         .refreshable { await store.refresh() }
     }
 

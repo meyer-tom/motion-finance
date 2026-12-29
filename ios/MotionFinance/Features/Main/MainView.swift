@@ -1,7 +1,25 @@
 import SwiftUI
 
 struct MainView: View {
-    enum Tab: Hashable { case home, operations, analysis }
+    enum Tab: CaseIterable, Hashable {
+        case home, operations, analysis
+
+        var title: String {
+            switch self {
+            case .home: "Accueil"
+            case .operations: "Opérations"
+            case .analysis: "Analyse"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .home: "house"
+            case .operations: "list.bullet"
+            case .analysis: "chart.bar"
+            }
+        }
+    }
 
     let model: AppModel
     let ledger: Ledger
@@ -19,27 +37,43 @@ struct MainView: View {
     }
 
     var body: some View {
+        // La barre du système est masquée par chaque écran : BottomBar la remplace.
         TabView(selection: $tab) {
             HomeView(model: model, store: ledger, onEdit: edit, onAdd: add, onShowAll: showAll)
-                .modifier(Chrome(ledger: ledger, onAdd: add))
-                .tabItem { Label("Accueil", systemImage: "house") }
                 .tag(Tab.home)
             NavigationStack {
                 OperationsView(ledger: ledger, model: operations, onEdit: edit)
             }
-            .modifier(Chrome(ledger: ledger, onAdd: add))
-            .tabItem { Label("Opérations", systemImage: "list.bullet") }
             .tag(Tab.operations)
             NavigationStack {
                 AnalysisView(ledger: ledger, model: analysis, onEdit: edit)
             }
-            .modifier(Chrome(ledger: ledger, onAdd: add))
-            .tabItem { Label("Analyse", systemImage: "chart.bar") }
             .tag(Tab.analysis)
+        }
+        .overlay {
+            VStack(spacing: 12) {
+                Spacer(minLength: 0)
+                ToastView(ledger: ledger)
+                BottomBar(tab: $tab, canAdd: !ledger.accounts.isEmpty, onAdd: add)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, Theme.barGap)
+            .background(alignment: .bottom) { fade }
+            // Le clavier de la recherche passe par-dessus la barre.
+            .ignoresSafeArea(.keyboard, edges: .bottom)
         }
         .sensoryFeedback(.success, trigger: ledger.changeCount)
         .task { await ledger.refresh() }
         .sheet(item: $entry) { EntryView(ledger: ledger, request: $0) }
+    }
+
+    /// Estompe la liste derrière la barre.
+    private var fade: some View {
+        LinearGradient(colors: [Theme.background.opacity(0), Theme.background], startPoint: .top, endPoint: .bottom)
+            .frame(height: 130)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
     }
 
     private func add() {
@@ -74,43 +108,16 @@ enum EditTarget {
     case pending(PendingOperation)
 }
 
-/// Bouton d'ajout et message, au-dessus de la barre d'onglets.
-private struct Chrome: ViewModifier {
+/// Confirmation d'une action, avec « Annuler » après une suppression.
+private struct ToastView: View {
     let ledger: Ledger
-    let onAdd: () -> Void
 
-    func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .bottom) {
-                VStack(alignment: .trailing, spacing: 12) {
-                    addButton
-                    toast
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 12)
-            }
-            .animation(.smooth(duration: 0.25), value: ledger.toast?.id)
+    var body: some View {
+        ZStack { content }.animation(.smooth(duration: 0.25), value: ledger.toast?.id)
     }
 
     @ViewBuilder
-    private var addButton: some View {
-        if !ledger.accounts.isEmpty {
-            Button(action: onAdd) {
-                Image(systemName: "plus")
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 60, height: 60)
-                    .background(Theme.main, in: .circle)
-                    .shadow(color: Theme.main.opacity(0.35), radius: 12, y: 5)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Ajouter une opération")
-        }
-    }
-
-    @ViewBuilder
-    private var toast: some View {
+    private var content: some View {
         if let toast = ledger.toast {
             HStack(spacing: 16) {
                 Text(toast.message)

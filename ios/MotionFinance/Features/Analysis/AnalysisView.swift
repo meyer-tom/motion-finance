@@ -30,7 +30,8 @@ struct AnalysisView: View {
             .padding(.horizontal, 20)
             .animation(.smooth, value: model.slices)
         }
-        .contentMargins(.bottom, Theme.addButtonClearance, for: .scrollContent)
+        .contentMargins(.bottom, Theme.bottomClearance, for: .scrollContent)
+        .toolbar(.hidden, for: .tabBar)
         .background(Theme.background)
         .navigationTitle("Analyse")
         .refreshable { await model.load() }
