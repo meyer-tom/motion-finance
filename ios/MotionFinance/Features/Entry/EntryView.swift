@@ -44,17 +44,19 @@ struct EntryView: View {
                     if !suggestions.isEmpty { suggestionRow }
                     if form.type == .transfer {
                         transferTiles
-                        dateTile
                     } else {
-                        HStack(spacing: 10) {
-                            categoryTile
-                            accountTile("Compte", id: form.accountId, opens: .account)
-                        }
-                        HStack(spacing: 10) {
-                            dateTile
-                            pendingTile
-                        }
+                        categoryTile
+                        accountTile("Compte", id: form.accountId, opens: .account)
                     }
+                    WhenPicker(
+                        day: form.day,
+                        isPending: form.isPending,
+                        allowsPending: form.type != .transfer,
+                        onDay: choose(day:),
+                        onOtherDay: { choice = .date },
+                        onPending: { form.setPending(true) }
+                    )
+                    .padding(.top, 6)
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 14)
@@ -66,7 +68,6 @@ struct EntryView: View {
         .background(Theme.background)
         .animation(.snappy(duration: 0.25), value: form.type)
         .animation(.snappy(duration: 0.25), value: suggestions)
-        .interactiveDismissDisabled(form != request.form)
         .task { if isNew { await ledger.loadSuggestions() } }
         .sheet(item: $choice) { sheet(for: $0) }
         .confirmationDialog("Supprimer cette opération ?", isPresented: $confirmsDelete, titleVisibility: .visible) {
@@ -95,8 +96,7 @@ struct EntryView: View {
             }
         case .date:
             DateSheet(title: "Quelle date ?", initial: form.day, allowsFuture: true, verb: "Choisir") {
-                form.setPending(false)
-                form.day = $0
+                choose(day: $0)
             }
         }
     }
@@ -122,7 +122,7 @@ struct EntryView: View {
                 .frame(maxWidth: 280, minHeight: 44)
         }
         .foregroundStyle(.white)
-        .padding(EdgeInsets(top: 16, leading: 16, bottom: 14, trailing: 16))
+        .padding(EdgeInsets(top: 8, leading: 16, bottom: 14, trailing: 16))
         .background {
             Theme.heroGradient
                 .clipShape(.rect(bottomLeadingRadius: 36, bottomTrailingRadius: 36))
@@ -254,13 +254,9 @@ struct EntryView: View {
         return tile(title, value: account?.name, symbol: account?.symbol ?? "creditcard", opens: choice)
     }
 
-    private var dateTile: some View {
-        tile(
-            "Date",
-            value: form.isPending ? "Sans date" : form.day?.label(),
-            symbol: "calendar",
-            opens: .date
-        )
+    private func choose(day: Day) {
+        form.setPending(false)
+        form.day = day
     }
 
     private var transferTiles: some View {
@@ -293,25 +289,6 @@ struct EntryView: View {
         .buttonStyle(.plain)
     }
 
-    private var pendingTile: some View {
-        Button { form.setPending(!form.isPending) } label: {
-            tileContent(
-                "En attente",
-                value: form.isPending ? "Oui, hors solde" : "Non",
-                symbol: form.isPending ? "clock.fill" : "clock",
-                isSet: true
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 22)
-                    .strokeBorder(Theme.accent, lineWidth: form.isPending ? 2 : 0)
-            }
-        }
-        .buttonStyle(.plain)
-        .sensoryFeedback(.selection, trigger: form.isPending)
-        .accessibilityHint("Sans date, hors du solde jusqu’à la validation")
-        .accessibilityAddTraits(form.isPending ? .isSelected : [])
-    }
-
     private func tileContent(_ title: String, value: String, symbol: String, isSet: Bool) -> some View {
         HStack(spacing: 10) {
             Image(systemName: symbol)
@@ -331,7 +308,7 @@ struct EntryView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, minHeight: 62)
+        .frame(maxWidth: .infinity, minHeight: 58)
         .background(Theme.card, in: .rect(cornerRadius: 22))
         .contentShape(.rect)
     }

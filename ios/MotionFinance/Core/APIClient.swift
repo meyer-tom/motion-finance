@@ -85,6 +85,14 @@ struct APIClient: Sendable {
         _ = try await send("POST", "api/v1/accounts", body: account)
     }
 
+    func update(accountId: String, _ account: AccountUpdate) async throws {
+        _ = try await send("PUT", "api/v1/accounts/\(accountId)", body: account)
+    }
+
+    func deleteAccount(id: String) async throws {
+        _ = try await send("DELETE", "api/v1/accounts/\(id)")
+    }
+
     func trend(months: Int) async throws -> [MonthTotal] {
         try await get("trend", query: ["months": String(months)])
     }

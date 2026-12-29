@@ -64,7 +64,7 @@ struct MainView: View {
         }
         .sensoryFeedback(.success, trigger: ledger.changeCount)
         .task { await ledger.refresh() }
-        .sheet(item: $entry) { EntryView(ledger: ledger, request: $0) }
+        .fullScreenCover(item: $entry) { EntryView(ledger: ledger, request: $0) }
     }
 
     /// Estompe la liste derrière la barre.

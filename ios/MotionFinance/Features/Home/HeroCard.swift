@@ -18,6 +18,8 @@ struct HeroCard: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $store.pageID)
+        // Recrée la carte une fois les comptes connus, pour qu'elle démarre sur le bon.
+        .id(store.hasLoaded)
         .scrollIndicators(.hidden)
         .fixedSize(horizontal: false, vertical: true)
         .overlay(alignment: .topLeading) { profileButton }

@@ -99,8 +99,11 @@ final class Ledger {
             self.accounts = loaded.1
             self.categories = loaded.2
             self.pending = loaded.3
+            // L'accueil s'ouvre sur le compte courant, et y revient si le compte affiché disparaît.
+            if !hasLoaded || !pages.contains(where: { $0.id == pageID }) {
+                pageID = self.accounts.first { $0.type == .checking }?.id ?? Self.allAccounts
+            }
             hasLoaded = true
-            if !pages.contains(where: { $0.id == pageID }) { pageID = Self.allAccounts }
             try await loadPeriod(reloadsAll: true)
         }
     }
@@ -156,14 +159,28 @@ final class Ledger {
 
     // MARK: Actions
 
-    /// Crée un compte. Renvoie un message en cas d'échec, pour laisser le formulaire ouvert.
+    // Ces trois actions renvoient un message en cas d'échec, pour laisser le formulaire ouvert.
+
     func createAccount(_ draft: AccountDraft) async -> String? {
+        await attempt("Compte ajouté") { try await client.create(draft) }
+    }
+
+    func updateAccount(id: String, _ update: AccountUpdate) async -> String? {
+        await attempt("Compte modifié") { try await client.update(accountId: id, update) }
+    }
+
+    /// Supprime aussi les opérations du compte, côté serveur.
+    func deleteAccount(id: String) async -> String? {
+        await attempt("Compte supprimé") { try await client.deleteAccount(id: id) }
+    }
+
+    private func attempt(_ success: String, _ action: () async throws -> Void) async -> String? {
         do {
-            try await client.create(draft)
+            try await action()
         } catch {
             return report(error)
         }
-        await didChange(toast: Toast(message: "Compte ajouté"))
+        await didChange(toast: Toast(message: success))
         return nil
     }
 

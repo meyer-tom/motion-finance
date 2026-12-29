@@ -56,7 +56,7 @@ struct AccountSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .sheet(isPresented: $createsAccount) { NewAccountSheet(ledger: ledger) }
+        .sheet(isPresented: $createsAccount) { AccountEditor(ledger: ledger) }
     }
 
     private func row(_ account: BankAccount) -> some View {

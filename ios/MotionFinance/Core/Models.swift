@@ -46,6 +46,13 @@ struct AccountDraft: Encodable, Sendable {
     let icon: String
 }
 
+struct AccountUpdate: Encodable, Sendable {
+    let name: String
+    let type: BankAccount.Kind
+    let color: String
+    let icon: String
+}
+
 /// Opération datée : elle compte dans le solde.
 struct BankOperation: Codable, Hashable, Identifiable, Sendable {
     let id: String

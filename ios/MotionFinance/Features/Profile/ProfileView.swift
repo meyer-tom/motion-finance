@@ -7,6 +7,7 @@ struct ProfileView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var changesCode = false
     @State private var createsAccount = false
+    @State private var editedAccount: BankAccount?
     @State private var confirmsSignOut = false
 
     var body: some View {
@@ -29,7 +30,19 @@ struct ProfileView: View {
                     }
                 }
                 Section("Comptes") {
-                    ForEach(store.accounts) { AccountRow(account: $0, currency: store.currency) }
+                    ForEach(store.accounts) { account in
+                        Button { editedAccount = account } label: {
+                            HStack {
+                                AccountRow(account: account, currency: store.currency)
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Modifier ou supprimer")
+                    }
                     Button("Nouveau compte", systemImage: "plus") { createsAccount = true }
                 }
                 Section("Sécurité") {
@@ -69,7 +82,8 @@ struct ProfileView: View {
             } message: {
                 Text("Il faudra ressaisir votre mot de passe et choisir un nouveau code.")
             }
-            .sheet(isPresented: $createsAccount) { NewAccountSheet(ledger: store) }
+            .sheet(isPresented: $createsAccount) { AccountEditor(ledger: store) }
+            .sheet(item: $editedAccount) { AccountEditor(ledger: store, account: $0) }
             .fullScreenCover(isPresented: $changesCode) {
                 CreateCodeView(cancelTitle: "Annuler", onCancel: { changesCode = false }) { code in
                     model.changeCode(code)
