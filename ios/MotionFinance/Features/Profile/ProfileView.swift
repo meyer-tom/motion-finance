@@ -1,0 +1,69 @@
+import SwiftUI
+
+struct ProfileView: View {
+    @Bindable var model: AppModel
+    let store: HomeStore
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var changesCode = false
+    @State private var confirmsSignOut = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let profile = store.profile {
+                    Section {
+                        HStack(spacing: 14) {
+                            Text(profile.initials)
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 56, height: 56)
+                                .background(Theme.main, in: .circle)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading) {
+                                Text(profile.fullName).font(.headline)
+                                Text(profile.email).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                Section("Sécurité") {
+                    if Biometrics.isAvailable {
+                        Toggle("Ouvrir avec Face ID", systemImage: "faceid", isOn: $model.usesFaceID)
+                    }
+                    Button("Changer le code", systemImage: "lock") { changesCode = true }
+                    Button("Verrouiller maintenant", systemImage: "power") {
+                        dismiss()
+                        model.lock()
+                    }
+                }
+                Section {
+                    Button("Se déconnecter", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                        confirmsSignOut = true
+                    }
+                }
+            }
+            .navigationTitle("Profil")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Fermer") { dismiss() }
+                }
+            }
+            .confirmationDialog("Se déconnecter ?", isPresented: $confirmsSignOut, titleVisibility: .visible) {
+                Button("Se déconnecter", role: .destructive) {
+                    dismiss()
+                    Task { await model.signOut() }
+                }
+            } message: {
+                Text("Il faudra ressaisir votre mot de passe et choisir un nouveau code.")
+            }
+            .fullScreenCover(isPresented: $changesCode) {
+                CreateCodeView(cancelTitle: "Annuler", onCancel: { changesCode = false }) { code in
+                    model.changeCode(code)
+                    changesCode = false
+                }
+            }
+        }
+    }
+}
