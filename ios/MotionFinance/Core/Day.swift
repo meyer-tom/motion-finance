@@ -72,6 +72,13 @@ struct Day: Hashable, Comparable, Codable, Sendable {
         return Day.format(date, year == today.year ? "d MMMM" : "d MMMM yyyy")
     }
 
+    /// Titre d'un groupe : « Hier » ou « Dimanche 27 décembre ».
+    func heading(relativeTo today: Day = .today) -> String {
+        if self >= today.adding(days: -1), self <= today { return label(relativeTo: today) }
+        let text = Day.format(date, year == today.year ? "EEEE d MMMM" : "EEEE d MMMM yyyy")
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+
     static func format(_ date: Date, _ pattern: String) -> String {
         let formatter = DateFormatter()
         formatter.calendar = calendar

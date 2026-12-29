@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ProfileView: View {
     @Bindable var model: AppModel
-    let store: HomeStore
+    let store: Ledger
 
     @Environment(\.dismiss) private var dismiss
     @State private var changesCode = false
@@ -41,6 +41,7 @@ struct ProfileView: View {
                     Button("Se déconnecter", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                         confirmsSignOut = true
                     }
+                    .tint(.red)
                 }
             }
             .navigationTitle("Profil")

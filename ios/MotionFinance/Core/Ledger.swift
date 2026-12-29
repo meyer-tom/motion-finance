@@ -1,19 +1,20 @@
 import Foundation
 import Observation
 
-/// Données de l'accueil : une page « tous les comptes », puis une par compte.
+/// Données partagées par les écrans, et toutes les modifications.
+/// L'accueil a une page « tous les comptes », puis une par compte.
 @MainActor
 @Observable
-final class HomeStore {
+final class Ledger {
     nonisolated static let allAccounts = "all"
-    private static let recentLimit = 20
+    private static let recentLimit = 5
 
     struct Page: Identifiable, Hashable {
         let id: String
         let title: String
         let balance: Decimal?
 
-        var accountId: String? { id == HomeStore.allAccounts ? nil : id }
+        var accountId: String? { id == Ledger.allAccounts ? nil : id }
     }
 
     struct Key: Hashable {
@@ -29,19 +30,21 @@ final class HomeStore {
 
     private(set) var profile: Profile?
     private(set) var accounts: [BankAccount] = []
+    private(set) var categories: [OperationCategory] = []
     private(set) var pending: [PendingOperation] = []
     private(set) var hasLoaded = false
     private(set) var errorMessage: String?
+    /// Augmente à chaque modification : les autres écrans rechargent alors leurs données.
     private(set) var changeCount = 0
 
-    var pageID: String? = HomeStore.allAccounts
+    var pageID: String? = Ledger.allAccounts
     var period = Period()
     var toast: Toast?
 
     private var summaries: [Key: Summary] = [:]
     private var operations: [Key: [BankOperation]] = [:]
 
-    private let client: APIClient
+    let client: APIClient
     private let onUnauthorized: @MainActor () -> Void
 
     init(client: APIClient, onUnauthorized: @escaping @MainActor () -> Void) {
@@ -87,11 +90,13 @@ final class HomeStore {
         await perform {
             async let profile = client.profile()
             async let accounts = client.accounts()
+            async let categories = client.categories()
             async let pending = client.pending()
-            let loaded = try await (profile, accounts, pending)
+            let loaded = try await (profile, accounts, categories, pending)
             self.profile = loaded.0
             self.accounts = loaded.1
-            self.pending = loaded.2
+            self.categories = loaded.2
+            self.pending = loaded.3
             hasLoaded = true
             if !pages.contains(where: { $0.id == pageID }) { pageID = Self.allAccounts }
             try await loadPeriod(reloadsAll: true)
@@ -111,7 +116,7 @@ final class HomeStore {
         let client = client
 
         async let list = client.operations(
-            from: from, to: to, accountId: current.accountId, limit: Self.recentLimit
+            OperationQuery(from: from, to: to, accountId: current.accountId, limit: Self.recentLimit)
         )
         let missing = pages.filter {
             reloadsAll || $0.id == current.id || summaries[Key(pageID: $0.id, period: period)] == nil
@@ -159,6 +164,44 @@ final class HomeStore {
         }
     }
 
+    /// Enregistre le formulaire. Renvoie un message en cas d'échec, pour le laisser ouvert.
+    func save(_ form: EntryForm) async -> String? {
+        guard let draft = form.draft(categories: categories) else { return form.missing }
+        do {
+            switch (form.origin, draft.date) {
+            case (.new, _):
+                try await client.create(draft)
+            case (.operation(let id), .some):
+                try await client.update(operationId: id, draft)
+            case (.pending(let id), nil):
+                try await client.update(pendingId: id, draft)
+            case (.pending(let id), .some(let day)) where draft.type != .transfer:
+                try await client.update(pendingId: id, draft)
+                try await client.validatePending(id: id, on: day)
+            case (.pending(let id), .some):
+                try await client.create(draft)
+                try await client.deletePending(id: id)
+            case (.operation(let id), nil):
+                try await client.create(draft)
+                try await client.deleteOperation(id: id)
+            }
+        } catch {
+            return report(error)
+        }
+        let message = form.origin == .new
+            ? (draft.date == nil ? "Mise en attente" : "Opération ajoutée")
+            : "Opération modifiée"
+        await didChange(toast: Toast(message: message))
+        return nil
+    }
+
+    /// Message à afficher, après avoir géré une session expirée.
+    func report(_ error: Error) -> String? {
+        if error is CancellationError { return nil }
+        if error as? APIError == .unauthorized { onUnauthorized() }
+        return error.localizedDescription
+    }
+
     func undo(_ draft: OperationDraft) async {
         await change(toast: nil) { try await client.create(draft) }
     }
@@ -168,14 +211,18 @@ final class HomeStore {
         toast = nil
         do {
             try await action()
-            changeCount += 1
-            toast = success
+            await didChange(toast: success)
         } catch APIError.unauthorized {
             onUnauthorized()
-            return
         } catch {
             toast = Toast(message: error.localizedDescription)
+            await refresh()
         }
+    }
+
+    private func didChange(toast message: Toast?) async {
+        changeCount += 1
+        toast = message
         // Les autres périodes et comptes en mémoire ne sont plus à jour.
         summaries = summaries.filter { $0.key.period == period }
         operations = operations.filter { $0.key == Key(pageID: page.id, period: period) }

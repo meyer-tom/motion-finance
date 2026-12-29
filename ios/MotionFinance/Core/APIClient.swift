@@ -69,15 +69,31 @@ struct APIClient: Sendable {
 
     func pending() async throws -> [PendingOperation] { try await get("pending") }
 
-    func operations(from: Day, to: Day, accountId: String?, limit: Int) async throws -> OperationPage {
+    func operations(_ query: OperationQuery, cursor: String? = nil) async throws -> OperationPage {
         try await get("transactions", query: [
-            "from": from.text, "to": to.text, "accountId": accountId, "limit": String(limit),
+            "from": query.from?.text, "to": query.to?.text, "accountId": query.accountId,
+            "type": query.type?.rawValue, "categoryId": query.categoryId, "search": query.search,
+            "limit": String(query.limit), "cursor": cursor,
         ])
+    }
+
+    func categories() async throws -> [OperationCategory] { try await get("categories") }
+
+    func trend(months: Int) async throws -> [MonthTotal] {
+        try await get("trend", query: ["months": String(months)])
     }
 
     func create(_ draft: OperationDraft) async throws {
         let path = draft.date == nil ? "pending" : "transactions"
         _ = try await send("POST", "api/v1/\(path)", body: draft)
+    }
+
+    func update(operationId: String, _ draft: OperationDraft) async throws {
+        _ = try await send("PUT", "api/v1/transactions/\(operationId)", body: draft)
+    }
+
+    func update(pendingId: String, _ draft: OperationDraft) async throws {
+        _ = try await send("PUT", "api/v1/pending/\(pendingId)", body: draft)
     }
 
     func validatePending(id: String, on day: Day) async throws {

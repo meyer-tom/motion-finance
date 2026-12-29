@@ -49,6 +49,16 @@ struct Period: Hashable, Sendable {
         return (Day(start), Day(end))
     }
 
+    /// « le mois précédent », pour les comparaisons.
+    var previousName: String {
+        switch unit {
+        case .week: "la semaine précédente"
+        case .month: "le mois précédent"
+        case .quarter: "le trimestre précédent"
+        case .year: "l’année précédente"
+        }
+    }
+
     func label(today: Day = .today) -> String {
         let (from, to) = bounds(today: today)
         switch unit {

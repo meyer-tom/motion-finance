@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Carte violette : toute la surface se glisse d'un compte à l'autre.
 struct HeroCard: View {
-    @Bindable var store: HomeStore
+    @Bindable var store: Ledger
     let onProfile: () -> Void
 
     var body: some View {
@@ -59,9 +59,9 @@ struct HeroCard: View {
 }
 
 private struct HeroPage: View {
-    let page: HomeStore.Page
+    let page: Ledger.Page
     let summary: Summary?
-    @Bindable var store: HomeStore
+    @Bindable var store: Ledger
 
     private static let placeholder: Decimal = 1000
 
@@ -80,7 +80,8 @@ private struct HeroPage: View {
             .padding(.top, 48)
             .accessibilityElement(children: .combine)
 
-            PeriodPicker(period: $store.period)
+            PeriodPicker(period: $store.period, panel: Theme.heroPanel, ink: .white)
+                .fixedSize()
 
             HStack(spacing: 10) {
                 tile("Revenus", "arrow.up.right", summary?.income, type: .income)
@@ -113,47 +114,5 @@ private struct HeroPage: View {
         .background(Theme.heroPanel, in: .rect(cornerRadius: 24))
         .animation(.smooth, value: amount)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Flèches pour avancer ou reculer, appui sur le texte pour changer d'unité.
-private struct PeriodPicker: View {
-    @Binding var period: Period
-
-    var body: some View {
-        HStack(spacing: 0) {
-            arrow("chevron.left", label: "Période précédente") { period = period.moved(by: -1) }
-            Menu {
-                Picker("Période", selection: unit) {
-                    ForEach(Period.Unit.allCases) { Text($0.name).tag($0) }
-                }
-            } label: {
-                Text(period.label())
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(minWidth: 128, minHeight: 44)
-                    .contentShape(.rect)
-            }
-            .accessibilityLabel("Période : \(period.label())")
-            arrow("chevron.right", label: "Période suivante") { period = period.moved(by: 1) }
-                .disabled(!period.canGoForward)
-                .opacity(period.canGoForward ? 1 : 0.4)
-        }
-        .buttonStyle(.plain)
-        .background(Theme.heroPanel, in: .capsule)
-    }
-
-    private var unit: Binding<Period.Unit> {
-        Binding(get: { period.unit }, set: { period = Period(unit: $0) })
-    }
-
-    private func arrow(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.footnote.weight(.bold))
-                .frame(width: 44, height: 44)
-                .contentShape(.rect)
-        }
-        .accessibilityLabel(label)
     }
 }

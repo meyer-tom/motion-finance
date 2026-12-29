@@ -75,7 +75,42 @@ struct Summary: Codable, Equatable, Sendable {
     let income: Decimal
     let expenses: Decimal
     let transfers: Decimal
+    let categories: [CategoryTotal]
     let pending: PendingTotal
+}
+
+struct CategoryTotal: Codable, Equatable, Sendable {
+    let type: OperationType
+    let category: ItemLabel?
+    let count: Int
+    let total: Decimal
+}
+
+struct OperationCategory: Codable, Hashable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let icon: String
+    let type: OperationType
+    let isHidden: Bool
+}
+
+struct MonthTotal: Codable, Equatable, Identifiable, Sendable {
+    /// AAAA-MM
+    let month: String
+    let income: Decimal
+    let expenses: Decimal
+
+    var id: String { month }
+}
+
+struct OperationQuery: Hashable, Sendable {
+    var from: Day?
+    var to: Day?
+    var accountId: String?
+    var type: OperationType?
+    var categoryId: String?
+    var search: String?
+    var limit = 50
 }
 
 struct OperationPage: Codable, Sendable {
@@ -94,6 +129,21 @@ struct OperationDraft: Encodable, Sendable {
     let description: String?
     let tags: [String]
     var date: Day?
+
+    init(
+        type: OperationType, title: String, amount: Decimal, accountId: String,
+        categoryId: String?, toAccountId: String?, description: String?, tags: [String], date: Day?
+    ) {
+        self.type = type
+        self.title = title
+        self.amount = amount
+        self.accountId = accountId
+        self.categoryId = categoryId
+        self.toAccountId = toAccountId
+        self.description = description
+        self.tags = tags
+        self.date = date
+    }
 
     init(_ operation: BankOperation) {
         type = operation.type

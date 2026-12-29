@@ -20,7 +20,7 @@ final class AppModel {
         didSet { UserDefaults.standard.set(usesFaceID, forKey: Self.faceIDKey) }
     }
 
-    private(set) var home: HomeStore?
+    private(set) var ledger: Ledger?
 
     private let vault = SessionVault()
     private let baseURL: URL
@@ -73,7 +73,7 @@ final class AppModel {
 
     private func close(message: String?) {
         vault.clear()
-        home = nil
+        ledger = nil
         usesFaceID = false
         policy = PinPolicy()
         loginMessage = message
@@ -137,8 +137,8 @@ final class AppModel {
     private func open() {
         policy = PinPolicy()
         vault.save(policy: policy)
-        if home == nil {
-            home = HomeStore(client: client) { [weak self] in
+        if ledger == nil {
+            ledger = Ledger(client: client) { [weak self] in
                 self?.close(message: APIError.unauthorized.localizedDescription)
             }
         }

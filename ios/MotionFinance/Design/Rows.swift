@@ -3,12 +3,17 @@ import SwiftUI
 struct SectionHeader: View {
     let title: String
     var detail: String?
+    var actionTitle: String?
+    var action: () -> Void = {}
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.title2.weight(.semibold)).foregroundStyle(.primary)
+            Text(title).font(.title2.weight(.semibold)).foregroundStyle(Color.primary)
             Spacer()
             if let detail { Text(detail).font(.callout.weight(.medium)) }
+            if let actionTitle {
+                Button(actionTitle, action: action).font(.callout.weight(.medium))
+            }
         }
         .textCase(nil)
         .padding(.bottom, 4)
@@ -18,22 +23,29 @@ struct SectionHeader: View {
 struct OperationRow: View {
     let operation: BankOperation
     let currency: String
+    /// Faux quand la date est déjà le titre du groupe.
+    var showsDate = true
+    let onEdit: () -> Void
 
     private var detail: String {
         let place = operation.type == .transfer
             ? "\(operation.account.name) → \(operation.toAccount?.name ?? "compte supprimé")"
             : operation.category?.name ?? "Sans catégorie"
-        return "\(operation.date.label()) · \(place)"
+        return showsDate ? "\(operation.date.label()) · \(place)" : place
     }
 
     var body: some View {
-        RowContent(
-            symbol: CategoryIcon.symbol(for: operation.category, type: operation.type),
-            title: operation.title.isEmpty ? (operation.category?.name ?? "Opération") : operation.title,
-            detail: detail,
-            amount: Money.signed(operation.amount, type: operation.type, currency: currency),
-            isIncome: operation.type == .income
-        )
+        Button(action: onEdit) {
+            RowContent(
+                symbol: CategoryIcon.symbol(for: operation.category, type: operation.type),
+                title: operation.title.isEmpty ? (operation.category?.name ?? "Opération") : operation.title,
+                detail: detail,
+                amount: Money.signed(operation.amount, type: operation.type, currency: currency),
+                isIncome: operation.type == .income
+            )
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
     }
 }
@@ -41,18 +53,23 @@ struct OperationRow: View {
 struct PendingRow: View {
     let item: PendingOperation
     let currency: String
+    let onEdit: () -> Void
     let onValidate: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
-            RowContent(
-                symbol: CategoryIcon.symbol(for: item.category, type: item.type),
-                title: item.title,
-                detail: "\(item.category?.name ?? "Sans catégorie") · \(item.account.name)",
-                amount: Money.signed(item.amount, type: item.type, currency: currency),
-                isIncome: item.type == .income,
-                isPending: true
-            )
+            Button(action: onEdit) {
+                RowContent(
+                    symbol: CategoryIcon.symbol(for: item.category, type: item.type),
+                    title: item.title,
+                    detail: "\(item.category?.name ?? "Sans catégorie") · \(item.account.name)",
+                    amount: Money.signed(item.amount, type: item.type, currency: currency),
+                    isIncome: item.type == .income,
+                    isPending: true
+                )
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             Button(action: onValidate) {
                 Image(systemName: "checkmark")
@@ -94,7 +111,7 @@ private struct RowContent: View {
             Spacer(minLength: 4)
             Text(amount)
                 .fontWeight(.medium)
-                .foregroundStyle(isIncome ? Theme.income : .primary)
+                .foregroundStyle(isIncome ? Theme.income : Color.primary)
                 .fixedSize()
         }
         .padding(.vertical, 4)

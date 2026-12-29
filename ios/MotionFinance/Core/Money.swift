@@ -6,6 +6,14 @@ enum Money {
             .replacingOccurrences(of: "-", with: "−")
     }
 
+    /// Sans les centimes, pour les totaux et les graphiques.
+    static func rounded(_ amount: Decimal, currency: String = "EUR") -> String {
+        amount.formatted(
+            .currency(code: currency).precision(.fractionLength(0)).locale(Locale(identifier: "fr_FR"))
+        )
+        .replacingOccurrences(of: "-", with: "−")
+    }
+
     /// Avec un signe explicite : +2 650,00 € ou −41,90 €.
     static func signed(_ amount: Decimal, currency: String = "EUR") -> String {
         (amount > 0 ? "+" : "") + format(amount, currency: currency)

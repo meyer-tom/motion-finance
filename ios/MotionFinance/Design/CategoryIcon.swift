@@ -14,8 +14,12 @@ enum CategoryIcon {
         "Headphones": "headphones", "Phone": "phone",
     ]
 
+    static func symbol(named name: String?) -> String {
+        name.flatMap { symbols[$0] } ?? "tag"
+    }
+
     static func symbol(for category: ItemLabel?, type: OperationType) -> String {
         if type == .transfer { return "arrow.left.arrow.right" }
-        return category.flatMap { symbols[$0.icon] } ?? "tag"
+        return symbol(named: category?.icon)
     }
 }

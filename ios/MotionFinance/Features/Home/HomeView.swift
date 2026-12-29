@@ -2,7 +2,10 @@ import SwiftUI
 
 struct HomeView: View {
     let model: AppModel
-    @Bindable var store: HomeStore
+    @Bindable var store: Ledger
+    let onEdit: (EditTarget) -> Void
+    let onAdd: () -> Void
+    let onShowAll: () -> Void
 
     @State private var showsProfile = false
     @State private var validating: PendingOperation?
@@ -13,18 +16,18 @@ struct HomeView: View {
             list
         }
         .background(Theme.background)
-        .overlay(alignment: .bottom) { toast }
-        .animation(.smooth(duration: 0.25), value: store.toast?.id)
-        .sensoryFeedback(.success, trigger: store.changeCount)
-        .task { await store.refresh() }
-        .task(id: HomeStore.Key(pageID: store.page.id, period: store.period)) {
+        .task(id: Ledger.Key(pageID: store.page.id, period: store.period)) {
             await store.loadVisible()
         }
         .sheet(isPresented: $showsProfile) {
             ProfileView(model: model, store: store)
         }
         .sheet(item: $validating) { item in
-            ValidateSheet(item: item, currency: store.currency) { day in
+            DateSheet(
+                title: "Quelle date ?",
+                subtitle: "\(item.title), \(Money.format(item.amount, currency: store.currency))",
+                verb: "Valider"
+            ) { day in
                 Task { await store.validate(item, on: day) }
             }
         }
@@ -49,13 +52,20 @@ struct HomeView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .contentMargins(.top, 20, for: .scrollContent)
+        .contentMargins(.bottom, Theme.addButtonClearance, for: .scrollContent)
         .refreshable { await store.refresh() }
     }
 
     private var pendingSection: some View {
         Section {
             ForEach(store.visiblePending) { item in
-                PendingRow(item: item, currency: store.currency) { validating = item }
+                PendingRow(
+                    item: item,
+                    currency: store.currency,
+                    onEdit: { onEdit(.pending(item)) },
+                    onValidate: { validating = item }
+                )
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button("Supprimer", systemImage: "trash", role: .destructive) {
                             Task { await store.delete(item) }
@@ -84,10 +94,10 @@ struct HomeView: View {
         Section {
             if let recent = store.recent {
                 if recent.isEmpty {
-                    Text("Aucune opération sur cette période.").foregroundStyle(.secondary)
+                    emptyState
                 }
                 ForEach(recent) { operation in
-                    OperationRow(operation: operation, currency: store.currency)
+                    OperationRow(operation: operation, currency: store.currency) { onEdit(.operation(operation)) }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button("Supprimer", systemImage: "trash", role: .destructive) {
                                 Task { await store.delete(operation) }
@@ -98,37 +108,26 @@ struct HomeView: View {
                 ForEach(0..<4, id: \.self) { _ in RowPlaceholder() }
             }
         } header: {
-            SectionHeader(title: "Dernières opérations")
+            SectionHeader(
+                title: "Dernières opérations",
+                actionTitle: store.recent?.isEmpty == false ? "Tout voir" : nil,
+                action: onShowAll
+            )
         }
         .listRowBackground(Theme.card)
     }
 
-    // MARK: Message
-
-    @ViewBuilder
-    private var toast: some View {
-        if let toast = store.toast {
-            HStack(spacing: 16) {
-                Text(toast.message)
-                Spacer(minLength: 0)
-                if let draft = toast.restore {
-                    Button("Annuler") { Task { await store.undo(draft) } }
-                        .fontWeight(.semibold)
-                        .frame(minHeight: 44)
-                }
-            }
-            .font(.callout)
-            .padding(.horizontal, 20)
-            .frame(minHeight: 54)
-            .background(.regularMaterial, in: .capsule)
-            .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 8)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .task(id: toast.id) {
-                try? await Task.sleep(for: .seconds(5))
-                if !Task.isCancelled, store.toast?.id == toast.id { store.toast = nil }
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Rien sur cette période").font(.headline)
+            Text("Vos opérations apparaîtront ici.").foregroundStyle(.secondary)
+            if !store.accounts.isEmpty {
+                Button("Ajouter une opération", action: onAdd)
+                    .buttonStyle(.borderless)
+                    .font(.headline)
+                    .frame(minHeight: 44)
             }
         }
+        .padding(.vertical, 6)
     }
 }

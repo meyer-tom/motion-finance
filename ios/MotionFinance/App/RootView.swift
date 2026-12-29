@@ -31,8 +31,8 @@ struct RootView: View {
         case .locked:
             LockView(model: model)
         case .home:
-            if let store = model.home {
-                HomeView(model: model, store: store)
+            if let ledger = model.ledger {
+                MainView(model: model, ledger: ledger)
             }
         }
     }
