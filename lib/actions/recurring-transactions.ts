@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { getAuthSession } from "@/lib/auth/session"
 import { markChecklistStep } from "@/lib/actions/onboarding"
 import { prisma } from "@/lib/db"
+import { assertOwnedRefs } from "@/lib/ownership"
 import {
   type RecurringInput,
   recurringSchema,
@@ -70,6 +71,7 @@ export async function createRecurring(data: RecurringInput) {
   if (!parsed.success) {
     throw new Error(parsed.error.issues[0].message)
   }
+  await assertOwnedRefs(user.id, parsed.data)
 
   const item = await prisma.recurringTransaction.create({
     data: {
@@ -105,6 +107,7 @@ export async function updateRecurring(id: string, data: RecurringInput) {
   if (!parsed.success) {
     throw new Error(parsed.error.issues[0].message)
   }
+  await assertOwnedRefs(user.id, parsed.data)
 
   const item = await prisma.recurringTransaction.update({
     where: { id },

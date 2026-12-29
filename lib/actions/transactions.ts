@@ -6,6 +6,7 @@ import { checkBudgetAlerts } from "@/lib/actions/budgets"
 import { markChecklistStep } from "@/lib/actions/onboarding"
 import { getAuthSession } from "@/lib/auth/session"
 import { prisma } from "@/lib/db"
+import { assertOwnedRefs } from "@/lib/ownership"
 import {
   type TransactionFilters,
   type TransactionInput,
@@ -104,6 +105,7 @@ export async function createTransaction(data: TransactionInput) {
   if (!parsed.success) {
     throw new Error(parsed.error.issues[0].message)
   }
+  await assertOwnedRefs(user.id, parsed.data)
 
   const tx = await prisma.transaction.create({
     data: {
@@ -147,6 +149,7 @@ export async function updateTransaction(id: string, data: TransactionInput) {
   if (!parsed.success) {
     throw new Error(parsed.error.issues[0].message)
   }
+  await assertOwnedRefs(user.id, parsed.data)
 
   const tx = await prisma.transaction.update({
     where: { id },

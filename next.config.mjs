@@ -23,6 +23,8 @@ const CSP = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // Next.js affiche sinon les arguments des Server Actions, mot de passe compris
+  logging: { serverFunctions: false },
   allowedDevOrigins: ["192.168.1.12", "172.20.10.3"],
   images: {
     remotePatterns: [

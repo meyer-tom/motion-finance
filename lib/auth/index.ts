@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth"
 import { prismaAdapter } from "better-auth/adapters/prisma"
+import { bearer } from "better-auth/plugins"
 import { prisma } from "@/lib/db"
 import {
   sendEmailChangeVerification,
@@ -8,7 +9,9 @@ import {
 } from "@/lib/email"
 
 function ensureUrl(raw: string | undefined): string {
-  if (!raw) return ""
+  if (!raw) {
+    return ""
+  }
   return raw.startsWith("http://") || raw.startsWith("https://")
     ? raw
     : `https://${raw}`
@@ -93,6 +96,8 @@ export const auth = betterAuth({
       },
     },
   },
+  // App iOS : la session voyage dans l'en-tête Authorization, jeton signé exigé
+  plugins: [bearer({ requireSignature: true })],
   secret: process.env.BETTER_AUTH_SECRET!,
   baseURL: ensureUrl(process.env.BETTER_AUTH_URL),
   trustedOrigins: process.env.TRUSTED_ORIGINS
