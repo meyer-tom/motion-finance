@@ -38,6 +38,14 @@ struct BankAccount: Codable, Hashable, Identifiable, Sendable {
     let balance: Decimal
 }
 
+struct AccountDraft: Encodable, Sendable {
+    let name: String
+    let type: BankAccount.Kind
+    let startingBalance: Decimal
+    let color: String
+    let icon: String
+}
+
 /// Opération datée : elle compte dans le solde.
 struct BankOperation: Codable, Hashable, Identifiable, Sendable {
     let id: String

@@ -4,7 +4,7 @@ struct HomeView: View {
     let model: AppModel
     @Bindable var store: Ledger
     let onEdit: (EditTarget) -> Void
-    let onAdd: () -> Void
+    let onAdd: (OperationType) -> Void
     let onShowAll: () -> Void
 
     @State private var showsProfile = false
@@ -37,6 +37,7 @@ struct HomeView: View {
 
     private var list: some View {
         List {
+            if !store.accounts.isEmpty { quickActions }
             if let message = store.errorMessage {
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
@@ -52,10 +53,48 @@ struct HomeView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .contentMargins(.top, 20, for: .scrollContent)
+        .listSectionSpacing(18)
+        .contentMargins(.top, 16, for: .scrollContent)
         .contentMargins(.bottom, Theme.bottomClearance, for: .scrollContent)
         .toolbar(.hidden, for: .tabBar)
         .refreshable { await store.refresh() }
+    }
+
+    private var quickActions: some View {
+        Section {
+            HStack(spacing: 8) {
+                quickAction("Dépense", symbol: "arrow.down.left", type: .expense)
+                // Un virement demande deux comptes.
+                if store.accounts.count > 1 {
+                    Button { onAdd(.transfer) } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .fontWeight(.semibold)
+                            .frame(width: 56, height: 56)
+                            .background(Theme.card, in: .circle)
+                            .contentShape(.circle)
+                    }
+                    .accessibilityLabel("Virement")
+                }
+                quickAction("Revenu", symbol: "arrow.up.right", type: .income)
+            }
+            .buttonStyle(.plain)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    private func quickAction(_ title: String, symbol: String, type: OperationType) -> some View {
+        Button { onAdd(type) } label: {
+            HStack(spacing: 9) {
+                Image(systemName: symbol)
+                Text(title)
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(Theme.card, in: .capsule)
+            .contentShape(.capsule)
+        }
+        .accessibilityLabel("Ajouter : \(title.lowercased())")
     }
 
     private var pendingSection: some View {
@@ -122,12 +161,6 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Rien sur cette période").font(.headline)
             Text("Vos opérations apparaîtront ici.").foregroundStyle(.secondary)
-            if !store.accounts.isEmpty {
-                Button("Ajouter une opération", action: onAdd)
-                    .buttonStyle(.borderless)
-                    .font(.headline)
-                    .frame(minHeight: 44)
-            }
         }
         .padding(.vertical, 6)
     }

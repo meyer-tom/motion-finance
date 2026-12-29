@@ -79,6 +79,12 @@ struct APIClient: Sendable {
 
     func categories() async throws -> [OperationCategory] { try await get("categories") }
 
+    func recurringSuggestions() async throws -> [RecurringSuggestion] { try await get("recurring/suggestions") }
+
+    func create(_ account: AccountDraft) async throws {
+        _ = try await send("POST", "api/v1/accounts", body: account)
+    }
+
     func trend(months: Int) async throws -> [MonthTotal] {
         try await get("trend", query: ["months": String(months)])
     }

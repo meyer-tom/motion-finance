@@ -6,6 +6,7 @@ struct ProfileView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var changesCode = false
+    @State private var createsAccount = false
     @State private var confirmsSignOut = false
 
     var body: some View {
@@ -26,6 +27,10 @@ struct ProfileView: View {
                             }
                         }
                     }
+                }
+                Section("Comptes") {
+                    ForEach(store.accounts) { AccountRow(account: $0, currency: store.currency) }
+                    Button("Nouveau compte", systemImage: "plus") { createsAccount = true }
                 }
                 Section("Sécurité") {
                     if Biometrics.isAvailable {
@@ -64,6 +69,7 @@ struct ProfileView: View {
             } message: {
                 Text("Il faudra ressaisir votre mot de passe et choisir un nouveau code.")
             }
+            .sheet(isPresented: $createsAccount) { NewAccountSheet(ledger: store) }
             .fullScreenCover(isPresented: $changesCode) {
                 CreateCodeView(cancelTitle: "Annuler", onCancel: { changesCode = false }) { code in
                     model.changeCode(code)

@@ -27,7 +27,7 @@ struct EntryForm: Identifiable, Equatable, Sendable {
     /// nil tant que la date reste à choisir.
     var day: Day?
 
-    private let description: String?
+    private var description: String?
     private let tags: [String]
 
     init(type: OperationType, accounts: [BankAccount], accountId: String? = nil) {
@@ -150,19 +150,43 @@ struct EntryForm: Identifiable, Equatable, Sendable {
         toAccountId = accounts.first { $0.id != accountId }?.id
     }
 
+    /// Pré-remplit la saisie, sans toucher à la date.
+    mutating func apply(_ suggestion: Suggestion, accounts: [BankAccount]) {
+        select(type: suggestion.type, accounts: accounts)
+        amountText = Self.text(suggestion.amount)
+        title = suggestion.title
+        categoryId = suggestion.categoryId
+        description = suggestion.description
+        if accounts.contains(where: { $0.id == suggestion.accountId }) { accountId = suggestion.accountId }
+        if type == .transfer { toAccountId = suggestion.toAccountId }
+        pickDestination(in: accounts)
+    }
+
     // MARK: Enregistrement
+
+    enum Field { case amount, account, destination, category, date }
+
+    var missingField: Field? {
+        if amount <= 0 { return .amount }
+        if accountId == nil { return .account }
+        if type == .transfer {
+            if toAccountId == nil { return .destination }
+        } else if categoryId == nil {
+            return .category
+        }
+        return !isPending && day == nil ? .date : nil
+    }
 
     /// Ce qu'il reste à remplir, ou nil si tout est prêt.
     var missing: String? {
-        if amount <= 0 { return "Saisissez un montant" }
-        if accountId == nil { return "Choisissez un compte" }
-        if type == .transfer {
-            if toAccountId == nil { return "Il faut un deuxième compte" }
-        } else if categoryId == nil {
-            return "Choisissez une catégorie"
+        switch missingField {
+        case .amount: "Saisissez un montant"
+        case .account: "Choisissez un compte"
+        case .destination: "Il faut un deuxième compte"
+        case .category: "Choisissez une catégorie"
+        case .date: "Choisissez une date"
+        case nil: nil
         }
-        if !isPending, day == nil { return "Choisissez une date" }
-        return nil
     }
 
     func draft(categories: [OperationCategory]) -> OperationDraft? {

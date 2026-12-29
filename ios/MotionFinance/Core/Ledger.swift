@@ -41,6 +41,8 @@ final class Ledger {
     var period = Period()
     var toast: Toast?
 
+    private var recurring: [RecurringSuggestion] = []
+    private var habits: [BankOperation] = []
     private var summaries: [Key: Summary] = [:]
     private var operations: [Key: [BankOperation]] = [:]
 
@@ -139,7 +141,31 @@ final class Ledger {
         operations[Key(pageID: current.id, period: period)] = items
     }
 
+    /// Facultatif : en cas d'échec, le formulaire s'ouvre simplement sans suggestion.
+    func loadSuggestions() async {
+        let client = client
+        async let recurring = client.recurringSuggestions()
+        async let recent = client.operations(OperationQuery())
+        if let loaded = try? await recurring { self.recurring = loaded }
+        if let loaded = try? await recent { habits = loaded.items }
+    }
+
+    func suggestions(for type: OperationType) -> [Suggestion] {
+        Suggestion.list(recurring: recurring, recent: habits, type: type)
+    }
+
     // MARK: Actions
+
+    /// Crée un compte. Renvoie un message en cas d'échec, pour laisser le formulaire ouvert.
+    func createAccount(_ draft: AccountDraft) async -> String? {
+        do {
+            try await client.create(draft)
+        } catch {
+            return report(error)
+        }
+        await didChange(toast: Toast(message: "Compte ajouté"))
+        return nil
+    }
 
     func delete(_ operation: BankOperation) async {
         for (key, items) in operations {

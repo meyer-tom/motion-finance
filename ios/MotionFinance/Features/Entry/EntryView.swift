@@ -9,16 +9,24 @@ struct EntryRequest: Identifiable {
 }
 
 struct EntryView: View {
+    /// Choix ouverts dans une feuille, par-dessus le formulaire.
+    private enum Choice: String, Identifiable {
+        case category, account, destination, date
+
+        var id: Self { self }
+    }
+
     let ledger: Ledger
     let request: EntryRequest
 
     @Environment(\.dismiss) private var dismiss
     @State private var form: EntryForm
+    @State private var choice: Choice?
     @State private var isSaving = false
     @State private var errorMessage: String?
-    @State private var picksDate = false
     @State private var confirmsDelete = false
     @FocusState private var isTyping: Bool
+    @Namespace private var selection
 
     init(ledger: Ledger, request: EntryRequest) {
         self.ledger = ledger
@@ -26,41 +34,41 @@ struct EntryView: View {
         _form = State(initialValue: request.form)
     }
 
-    private var hasChanges: Bool { form != request.form }
+    private var isNew: Bool { form.origin == .new }
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            hero
             ScrollView {
-                VStack(spacing: 14) {
-                    amount
-                    titleField
+                VStack(spacing: 10) {
+                    if !suggestions.isEmpty { suggestionRow }
                     if form.type == .transfer {
-                        transferAccounts
-                        dateButton
+                        transferTiles
+                        dateTile
                     } else {
-                        categories
                         HStack(spacing: 10) {
-                            accountMenu("Compte", selection: account)
-                            if !form.isPending { dateButton }
+                            categoryTile
+                            accountTile("Compte", id: form.accountId, opens: .account)
                         }
-                        pendingToggle
+                        HStack(spacing: 10) {
+                            dateTile
+                            pendingTile
+                        }
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.bottom, 16)
+                .padding(.vertical, 14)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             footer
         }
         .background(Theme.background)
-        .interactiveDismissDisabled(hasChanges)
-        .sheet(isPresented: $picksDate) {
-            DateSheet(title: "Quelle date ?", initial: form.day, allowsFuture: true, verb: "Choisir") {
-                form.day = $0
-            }
-        }
+        .animation(.snappy(duration: 0.25), value: form.type)
+        .animation(.snappy(duration: 0.25), value: suggestions)
+        .interactiveDismissDisabled(form != request.form)
+        .task { if isNew { await ledger.loadSuggestions() } }
+        .sheet(item: $choice) { sheet(for: $0) }
         .confirmationDialog("Supprimer cette opération ?", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("Supprimer", role: .destructive) {
                 dismiss()
@@ -69,46 +77,113 @@ struct EntryView: View {
         }
     }
 
-    // MARK: Haut
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            circleButton("xmark", label: "Fermer") { dismiss() }
-            Picker("Type", selection: type) {
-                Text("Dépense").tag(OperationType.expense)
-                Text("Revenu").tag(OperationType.income)
-                if canTransfer { Text("Virement").tag(OperationType.transfer) }
+    @ViewBuilder
+    private func sheet(for choice: Choice) -> some View {
+        switch choice {
+        case .category:
+            CategorySheet(categories: categories, selectedID: form.categoryId) { form.categoryId = $0 }
+        case .account:
+            AccountSheet(
+                title: form.type == .transfer ? "Depuis quel compte ?" : "Quel compte ?",
+                ledger: ledger, selectedID: form.accountId
+            ) {
+                form.select(accountId: $0, accounts: ledger.accounts)
             }
-            .pickerStyle(.segmented)
-            if request.delete != nil {
-                circleButton("trash", label: "Supprimer") { confirmsDelete = true }
-                    .foregroundStyle(.red)
+        case .destination:
+            AccountSheet(title: "Vers quel compte ?", ledger: ledger, selectedID: form.toAccountId) {
+                form.select(toAccountId: $0)
+            }
+        case .date:
+            DateSheet(title: "Quelle date ?", initial: form.day, allowsFuture: true, verb: "Choisir") {
+                form.setPending(false)
+                form.day = $0
             }
         }
-        .padding(16)
     }
 
-    private var canTransfer: Bool { ledger.accounts.count > 1 || form.type == .transfer }
+    // MARK: Haut
 
-    private func circleButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+    private var hero: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                heroButton("xmark", label: "Fermer") { dismiss() }
+                typePicker
+                if request.delete != nil {
+                    heroButton("trash", label: "Supprimer") { confirmsDelete = true }
+                }
+            }
+            amount.padding(.top, 14)
+            TextField("Libellé", text: $form.title, prompt: Text("Ajouter un libellé").foregroundStyle(.white.opacity(0.7)))
+                .font(.body.weight(.medium))
+                .multilineTextAlignment(.center)
+                .focused($isTyping)
+                .submitLabel(.done)
+                .tint(.white)
+                .frame(maxWidth: 280, minHeight: 44)
+        }
+        .foregroundStyle(.white)
+        .padding(EdgeInsets(top: 16, leading: 16, bottom: 14, trailing: 16))
+        .background {
+            Theme.heroGradient
+                .clipShape(.rect(bottomLeadingRadius: 36, bottomTrailingRadius: 36))
+                .ignoresSafeArea(edges: .top)
+        }
+    }
+
+    private func heroButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .fontWeight(.semibold)
                 .frame(width: 44, height: 44)
-                .background(Theme.card, in: .circle)
+                .background(.white.opacity(0.18), in: .circle)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
 
+    /// Un virement demande deux comptes.
+    private var types: [(type: OperationType, name: String)] {
+        let all: [(type: OperationType, name: String)] = [
+            (.expense, "Dépense"), (.income, "Revenu"), (.transfer, "Virement"),
+        ]
+        let canTransfer = ledger.accounts.count > 1 || form.type == .transfer
+        return canTransfer ? all : Array(all.dropLast())
+    }
+
+    private var typePicker: some View {
+        HStack(spacing: 0) {
+            ForEach(types, id: \.type) { item in
+                let isSelected = form.type == item.type
+                Button { form.select(type: item.type, accounts: ledger.accounts) } label: {
+                    Text(item.name)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .foregroundStyle(isSelected ? Theme.main : Color.white)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background {
+                            if isSelected {
+                                Capsule().fill(.white).matchedGeometryEffect(id: "type", in: selection)
+                            }
+                        }
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .background(.white.opacity(0.18), in: .capsule)
+        .sensoryFeedback(.selection, trigger: form.type)
+    }
+
     private var amount: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(form.amountText.isEmpty ? "0" : form.amountText)
-                .foregroundStyle(form.amountText.isEmpty ? Color.secondary : Color.primary)
                 .contentTransition(.numericText())
-            Text(currencySymbol).foregroundStyle(.secondary)
+                .opacity(form.amountText.isEmpty ? 0.6 : 1)
+            Text(currencySymbol).opacity(0.6)
         }
-        .font(.system(size: 60, weight: .semibold))
+        .font(.system(size: 64, weight: .semibold))
         .lineLimit(1)
         .minimumScaleFactor(0.5)
         .animation(.snappy(duration: 0.2), value: form.amountText)
@@ -120,118 +195,151 @@ struct EntryView: View {
     }
 
     private var currencySymbol: String {
-        let locale = Locale(identifier: "fr_FR@currency=\(ledger.currency)")
-        return locale.currencySymbol ?? ledger.currency
+        Locale(identifier: "fr_FR@currency=\(ledger.currency)").currencySymbol ?? ledger.currency
+    }
+
+    // MARK: Suggestions
+
+    private var suggestions: [Suggestion] {
+        isNew && form.amountText.isEmpty ? ledger.suggestions(for: form.type) : []
+    }
+
+    private var suggestionRow: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(suggestions) { suggestion in
+                    Button { form.apply(suggestion, accounts: ledger.accounts) } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: suggestion.isRecurring ? "repeat" : "clock.arrow.circlepath")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.accent)
+                            Text(suggestion.title).fontWeight(.medium)
+                            Text(Money.format(suggestion.amount, currency: ledger.currency))
+                                .foregroundStyle(Color.secondary)
+                        }
+                        .font(.subheadline)
+                        .lineLimit(1)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 44)
+                        .background(Theme.accent.opacity(0.1), in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Pré-remplit le formulaire")
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .scrollIndicators(.hidden)
+        .padding(.horizontal, -20)
     }
 
     // MARK: Champs
 
-    private var titleField: some View {
-        TextField("Nom (facultatif)", text: $form.title)
-            .focused($isTyping)
-            .submitLabel(.done)
-            .padding(.horizontal, 18)
-            .frame(minHeight: 52)
-            .background(Theme.card, in: .capsule)
-    }
-
-    private var choices: [OperationCategory] {
+    private var categories: [OperationCategory] {
         ledger.categories.filter { $0.type == form.type && (!$0.isHidden || $0.id == form.categoryId) }
     }
 
-    private var categories: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(0..<2, id: \.self) { row in
-                        HStack(spacing: 8) {
-                            ForEach(Array(choices.enumerated()).filter { $0.offset % 2 == row }, id: \.element.id) {
-                                categoryChip($0.element).id($0.element.id)
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 20)
+    private var categoryTile: some View {
+        let category = categories.first { $0.id == form.categoryId }
+        return tile(
+            "Catégorie",
+            value: category?.name,
+            symbol: category.map { CategoryIcon.symbol(named: $0.icon) } ?? "square.grid.2x2",
+            opens: .category
+        )
+    }
+
+    private func accountTile(_ title: String, id: String?, opens choice: Choice) -> some View {
+        let account = ledger.accounts.first { $0.id == id }
+        return tile(title, value: account?.name, symbol: account?.symbol ?? "creditcard", opens: choice)
+    }
+
+    private var dateTile: some View {
+        tile(
+            "Date",
+            value: form.isPending ? "Sans date" : form.day?.label(),
+            symbol: "calendar",
+            opens: .date
+        )
+    }
+
+    private var transferTiles: some View {
+        HStack(spacing: 10) {
+            accountTile("De", id: form.accountId, opens: .account)
+            accountTile("Vers", id: form.toAccountId, opens: .destination)
+        }
+        .overlay {
+            Button { form.swapAccounts() } label: {
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 36, height: 36)
+                    .background(Theme.background, in: .circle)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.circle)
             }
-            .scrollIndicators(.hidden)
-            .padding(.horizontal, -20)
-            .onAppear {
-                if let id = form.categoryId { proxy.scrollTo(id, anchor: .center) }
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Inverser les comptes")
         }
     }
 
-    private func categoryChip(_ category: OperationCategory) -> some View {
-        let isSelected = form.categoryId == category.id
-        return Button { form.categoryId = category.id } label: {
-            Label(category.name, systemImage: CategoryIcon.symbol(named: category.icon))
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 14)
-                .frame(height: 44)
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                .background(isSelected ? Theme.main : Theme.card, in: .capsule)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private var transferAccounts: some View {
-        HStack(spacing: 8) {
-            accountMenu("Depuis", selection: account)
-            circleButton("arrow.left.arrow.right", label: "Inverser les comptes") { form.swapAccounts() }
-            accountMenu("Vers", selection: destination)
-        }
-    }
-
-    private func accountMenu(_ title: String, selection: Binding<String?>) -> some View {
-        Menu {
-            Picker(title, selection: selection) {
-                ForEach(ledger.accounts) { Text($0.name).tag(Optional($0.id)) }
-            }
+    private func tile(_ title: String, value: String?, symbol: String, opens target: Choice) -> some View {
+        Button {
+            isTyping = false
+            choice = target
         } label: {
-            field(title, ledger.accounts.first { $0.id == selection.wrappedValue }?.name ?? "Choisir")
+            tileContent(title, value: value ?? "Choisir", symbol: symbol, isSet: value != nil)
         }
         .buttonStyle(.plain)
     }
 
-    private var dateButton: some View {
-        Button { picksDate = true } label: {
-            field("Date", form.day.map { $0.label() } ?? "À choisir", isMissing: form.day == nil)
+    private var pendingTile: some View {
+        Button { form.setPending(!form.isPending) } label: {
+            tileContent(
+                "En attente",
+                value: form.isPending ? "Oui, hors solde" : "Non",
+                symbol: form.isPending ? "clock.fill" : "clock",
+                isSet: true
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 22)
+                    .strokeBorder(Theme.accent, lineWidth: form.isPending ? 2 : 0)
+            }
         }
         .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: form.isPending)
+        .accessibilityHint("Sans date, hors du solde jusqu’à la validation")
+        .accessibilityAddTraits(form.isPending ? .isSelected : [])
     }
 
-    private func field(_ title: String, _ value: String, isMissing: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(.footnote).foregroundStyle(Color.secondary)
-            Text(value)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(isMissing ? Theme.accent : Color.primary)
-                .lineLimit(1)
+    private func tileContent(_ title: String, value: String, symbol: String, isSet: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(isSet ? Color.white : Theme.accent)
+                .frame(width: 36, height: 36)
+                .background(isSet ? Theme.main : Theme.accent.opacity(0.14), in: .circle)
+                .contentTransition(.symbolEffect(.replace))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.caption).foregroundStyle(Color.secondary)
+                Text(value)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(isSet ? Color.primary : Theme.accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: 62)
         .background(Theme.card, in: .rect(cornerRadius: 22))
         .contentShape(.rect)
-    }
-
-    private var pendingToggle: some View {
-        Toggle(isOn: pending) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text("En attente").font(.callout.weight(.semibold))
-                Text("Sans date, hors du solde").font(.footnote).foregroundStyle(.secondary)
-            }
-        }
-        .tint(Theme.main)
-        .padding(.horizontal, 18)
-        .frame(minHeight: 60)
-        .background(Theme.card, in: .rect(cornerRadius: 22))
     }
 
     // MARK: Bas
 
     private var footer: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             if let errorMessage {
                 Text(errorMessage)
                     .font(.subheadline)
@@ -239,20 +347,33 @@ struct EntryView: View {
                     .multilineTextAlignment(.center)
             }
             if !isTyping { AmountPad { form.press($0) } }
-            Button(saveTitle, action: save)
+            Button(saveTitle, action: continueOrSave)
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(form.missing != nil || isSaving)
+                .disabled(form.missingField == .amount || isSaving)
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 10)
+        .padding(.bottom, 10)
     }
 
     private var saveTitle: String {
         if isSaving { return "Enregistrement…" }
         if let missing = form.missing { return missing }
-        if form.origin != .new { return "Enregistrer" }
+        if !isNew { return "Enregistrer" }
         let amount = Money.format(form.amount, currency: ledger.currency)
         return form.isPending ? "Mettre en attente \(amount)" : "Ajouter \(amount)"
+    }
+
+    /// S'il manque un choix, le bouton l'ouvre directement.
+    private func continueOrSave() {
+        isTyping = false
+        switch form.missingField {
+        case .amount: break
+        case .category: choice = .category
+        case .account: choice = .account
+        case .destination: choice = .destination
+        case .date: choice = .date
+        case nil: save()
+        }
     }
 
     private func save() {
@@ -263,75 +384,6 @@ struct EntryView: View {
             errorMessage = await ledger.save(form)
             isSaving = false
             if errorMessage == nil { dismiss() }
-        }
-    }
-
-    // MARK: Liaisons
-
-    private var type: Binding<OperationType> {
-        Binding(get: { form.type }, set: { form.select(type: $0, accounts: ledger.accounts) })
-    }
-
-    private var account: Binding<String?> {
-        Binding(get: { form.accountId }, set: { id in
-            if let id { form.select(accountId: id, accounts: ledger.accounts) }
-        })
-    }
-
-    private var destination: Binding<String?> {
-        Binding(get: { form.toAccountId }, set: { id in
-            if let id { form.select(toAccountId: id) }
-        })
-    }
-
-    private var pending: Binding<Bool> {
-        Binding(get: { form.isPending }, set: { form.setPending($0) })
-    }
-}
-
-private struct AmountPad: View {
-    let onPress: (EntryForm.Key) -> Void
-
-    @State private var presses = 0
-
-    private let rows: [[EntryForm.Key]] = [
-        [.digit(1), .digit(2), .digit(3)],
-        [.digit(4), .digit(5), .digit(6)],
-        [.digit(7), .digit(8), .digit(9)],
-        [.comma, .digit(0), .delete],
-    ]
-
-    var body: some View {
-        VStack(spacing: 6) {
-            ForEach(rows, id: \.self) { row in
-                HStack(spacing: 6) {
-                    ForEach(row, id: \.self) { key in button(key) }
-                }
-            }
-        }
-        .sensoryFeedback(.selection, trigger: presses)
-    }
-
-    private func button(_ key: EntryForm.Key) -> some View {
-        Button {
-            presses += 1
-            onPress(key)
-        } label: {
-            label(key)
-                .font(.title2.weight(.medium))
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .background(Theme.card, in: .rect(cornerRadius: 18))
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-    }
-
-    @ViewBuilder
-    private func label(_ key: EntryForm.Key) -> some View {
-        switch key {
-        case .digit(let digit): Text(String(digit))
-        case .comma: Text(",").accessibilityLabel("Virgule")
-        case .delete: Image(systemName: "delete.left").accessibilityLabel("Effacer")
         }
     }
 }

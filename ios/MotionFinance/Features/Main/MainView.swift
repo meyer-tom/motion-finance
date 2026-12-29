@@ -54,7 +54,7 @@ struct MainView: View {
             VStack(spacing: 12) {
                 Spacer(minLength: 0)
                 ToastView(ledger: ledger)
-                BottomBar(tab: $tab, canAdd: !ledger.accounts.isEmpty, onAdd: add)
+                BottomBar(tab: $tab, canAdd: !ledger.accounts.isEmpty, onAdd: { add(.expense) })
             }
             .padding(.horizontal, 20)
             .padding(.bottom, Theme.barGap)
@@ -76,13 +76,13 @@ struct MainView: View {
             .allowsHitTesting(false)
     }
 
-    private func add() {
+    private func add(_ type: OperationType) {
         let accountId = switch tab {
         case .home: ledger.page.accountId
         case .operations: operations.accountId
         case .analysis: String?.none
         }
-        entry = EntryRequest(form: EntryForm(type: .expense, accounts: ledger.accounts, accountId: accountId))
+        entry = EntryRequest(form: EntryForm(type: type, accounts: ledger.accounts, accountId: accountId))
     }
 
     private func edit(_ item: EditTarget) {
